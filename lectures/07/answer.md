@@ -20,17 +20,36 @@
 
 ```
 
-- 気づき・疑問：
+- 気づき・疑問：配布教材を `lec07` に取り込み、`npm ci` と `npm run build` が成功。Terraform 1.17.2 の `fmt -check` と `init -backend=false -lockfile=readonly` も成功。ローカル実行環境では provider が Unix ソケットを作成できず、`validate` で停止したため、講座指定の Codespaces で再検証する。
 
 ## 宿題
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
-- 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+- どこまで進んだか：基礎の準備まで。初回デプロイ前。
+- やったこと：第7回の手順と配布 Terraform を確認し、フロントエンドをビルドした。AWS の認証、実リソースの plan と apply、未認証 API の応答、認証後の回答、CloudWatch Logs は未確認。
+- 基礎の記録（構成と公開範囲の設計）：CloudFront が非公開 S3 の画面ファイルを HTTPS で配信する。画面の URL にはアクセスできる設計で、API Gateway の質問用 POST は Cognito トークンを要求する。自己サインアップを無効とし、管理者が登録した利用者だけがログインできる構成。API から Lambda（Python、128 MB）を呼び、バージニア北部を起点に Amazon Bedrock の米国内推論プロファイル `us.amazon.nova-lite-v1:0` を利用する。Lambda のログは CloudWatch Logs、Terraform state は画面配信用とは別の非公開 S3 に保存する。
+- AI ツールを使った箇所と、自分で確かめた範囲：AI が教材の取り込み、構成確認、ローカルビルド、Terraform の書式確認、暫定費用の計算と記録を実施。受講者本人による AWS SSO、適用前の計画レビュー、Cognito の初回パスワード設定と画面の確認はこれから行う。
+- 気づき・疑問：state 用 S3 の準備はアプリの apply より前に AWS 側の変更を伴うため、承認を分ける。デプロイ後の確認では、未認証の POST と認証後の質問を別に実行し、回答を返した呼び出しのトークン数と実行時間をログで照合する。
+
+#### 月額試算（実測前）
+
+利用者1人、月200質問、1質問あたり入力2,000・出力500トークン、Lambda の課金時間2秒を仮定。米ドル、無料枠・クレジット・税を計算に含めず、CloudFront は日本の無料枠超過後最初の従量単価で換算した。運用開始後は Bedrock の `usage` と Lambda の `REPORT` で仮定を更新する。
+
+| サービス | 月間想定と単価 | 月額（USD） |
+|---|---|---:|
+| Amazon Bedrock | 入力40万・出力10万トークン。100万トークンあたり入力 $0.06、出力 $0.24 | 0.048000 |
+| AWS Lambda | 200回 × 2秒 × 0.125 GB × $0.0000166667/GB秒 ＋ 200回 × $0.20/100万回 | 0.000873 |
+| Amazon API Gateway | POST と OPTIONS を合わせて400回 × $3.50/100万回 ＋ 0.001 GB × $0.09/GB | 0.001490 |
+| Amazon CloudFront | 日本向け転送0.1 GB × $0.114/GB ＋ HTTPS 500回 × $0.012/1万回 | 0.012000 |
+| Amazon S3 | 画面・state を合わせて 0.01 GB × $0.023/GB月 ＋ 書込50回 × $0.005/千回 ＋ 読取100回 × $0.0004/千回 | 0.000520 |
+| Amazon CloudWatch Logs | 取込0.001 GB × $0.50/GB ＋ 保存0.001 GB × $0.03/GB月 | 0.000530 |
+| Amazon Cognito | Essentials 想定、1 MAU × $0.015 | 0.015000 |
+| 合計 | 丸め前の値で合算 | **0.078413** |
+
+招待メールの追加送信、再試行、想定以上のアクセスやログ、Codespaces の費用は利用条件に応じて別途確認する。
+
+[AWS公式・Bedrock](https://aws.amazon.com/bedrock/pricing/) / [Lambda](https://aws.amazon.com/lambda/pricing/) / [API Gateway](https://aws.amazon.com/api-gateway/pricing/) / [CloudFront](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/) / [S3](https://aws.amazon.com/s3/pricing/) / [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/) / [Cognito](https://aws.amazon.com/cognito/pricing/)
 
 ### 実装 の記録
 
@@ -74,6 +93,6 @@
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
+- 片付けの状況：今回の作業で AWS リソースを作成していない。既存リソースは AWS 認証後に確認する。作成した場合は提出後に最終課題での再利用要否を確認し、第7回アプリの利用終了時に承認を得て、アプリ、state 保管用バケットの順に片付ける。
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
