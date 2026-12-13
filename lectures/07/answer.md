@@ -4,11 +4,57 @@
 
 <!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
 
-- STEP 3 の plan の最後の行：
+- STEP 3 の plan の最後の行：`Plan: 36 to add, 0 to change, 0 to destroy.`
 - STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
 
 ```text
+  # aws_lambda_function.chat will be created
+  + resource "aws_lambda_function" "chat" {
+      + architectures                  = (known after apply)
+      + arn                            = (known after apply)
+      + code_sha256                    = (known after apply)
+      + filename                       = "./.build/chat_lambda.zip"
+      + function_name                  = "simplechat-chat"
+      + handler                        = "index.lambda_handler"
+      + id                             = (known after apply)
+      + invoke_arn                     = (known after apply)
+      + last_modified                  = (known after apply)
+      + memory_size                    = 128
+      + package_type                   = "Zip"
+      + publish                        = false
+      + qualified_arn                  = (known after apply)
+      + qualified_invoke_arn           = (known after apply)
+      + region                         = "us-east-1"
+      + reserved_concurrent_executions = -1
+      + response_streaming_invoke_arn  = (known after apply)
+      + role                           = (known after apply)
+      + runtime                        = "python3.14"
+      + signing_job_arn                = (known after apply)
+      + signing_profile_version_arn    = (known after apply)
+      + skip_destroy                   = false
+      + source_code_hash               = "97za2F2JQ5p2DkQFhVZZKgsRebHPG5rElraaqnXIPoM="
+      + source_code_size               = (known after apply)
+      + tags_all                       = {
+          + "Environment" = "Dev"
+          + "ManagedBy"   = "Terraform"
+          + "Project"     = "simplechat"
+        }
+      + timeout                        = 30
+      + version                        = (known after apply)
 
+      + environment {
+          + variables = {
+              + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
+              + "SHARED_BEDROCK_ROLE_ARN" = null
+            }
+        }
+
+      + ephemeral_storage (known after apply)
+
+      + logging_config (known after apply)
+
+      + tracing_config (known after apply)
+    }
 ```
 
 - STEP 4 の apply の最後の行：
@@ -20,16 +66,16 @@
 
 ```
 
-- 気づき・疑問：配布教材を `lec07` に取り込み、`npm ci` と `npm run build` が成功。Terraform 1.17.2 の `fmt -check` と `init -backend=false -lockfile=readonly` も成功。ローカル実行環境では provider が Unix ソケットを作成できず、`validate` で停止したため、講座指定の Codespaces で再検証する。
+- 気づき・疑問：配布教材を `lec07` に取り込み、`npm ci` と `npm run build` が成功。Terraform 1.17.2 の `fmt -check` と `init -backend=false -lockfile=readonly` も成功。ローカル実行環境では provider の Unix ソケット作成が制限されていたため、講座指定の Codespaces に切り替えた。Codespaces で `validate` が成功し、保存済み plan を確認した。
 
 ## 宿題
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎の準備まで。初回デプロイ前。
-- やったこと：第7回の手順と配布 Terraform を確認し、フロントエンドをビルドした。AWS の認証、実リソースの plan と apply、未認証 API の応答、認証後の回答、CloudWatch Logs は未確認。
+- どこまで進んだか：基礎の初回デプロイに向け、検証と変更計画の確認まで完了。
+- やったこと：講座指定の Codespaces でフロントエンドをビルドし、AWS CLI の実行先が受講者用アカウントの Student ロール、対象リージョンが us-east-1 であることを確認した。指定 Nova Lite へ短い入力を送り、CLI で応答を確認した。承認を得て state 用 S3 を準備し、構文検証と plan を実行した。学習アプリの応答と CloudWatch Logs は適用後に確認する。
 - 基礎の記録（構成と公開範囲の設計）：CloudFront が非公開 S3 の画面ファイルを HTTPS で配信する。画面の URL にはアクセスできる設計で、API Gateway の質問用 POST は Cognito トークンを要求する。自己サインアップを無効とし、管理者が登録した利用者だけがログインできる構成。API から Lambda（Python、128 MB）を呼び、バージニア北部を起点に Amazon Bedrock の米国内推論プロファイル `us.amazon.nova-lite-v1:0` を利用する。Lambda のログは CloudWatch Logs、Terraform state は画面配信用とは別の非公開 S3 に保存する。
-- AI ツールを使った箇所と、自分で確かめた範囲：AI が教材の取り込み、構成確認、ローカルビルド、Terraform の書式確認、暫定費用の計算と記録を実施。受講者本人による AWS SSO、適用前の計画レビュー、Cognito の初回パスワード設定と画面の確認はこれから行う。
+- AI ツールを使った箇所と、自分で確かめた範囲：AI が教材の取り込み、構成確認、ローカルビルド、Terraform の書式確認、暫定費用の計算と記録を実施。受講者本人が GitHub と AWS にサインインし、state 用 S3 の作成とアプリの適用を承認した。Cognito の初回パスワード設定と画面の確認は適用後に行う。
 - 気づき・疑問：state 用 S3 の準備はアプリの apply より前に AWS 側の変更を伴うため、承認を分ける。デプロイ後の確認では、未認証の POST と認証後の質問を別に実行し、回答を返した呼び出しのトークン数と実行時間をログで照合する。
 
 #### 月額試算（実測前）
@@ -93,6 +139,6 @@
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：今回の作業で AWS リソースを作成していない。既存リソースは AWS 認証後に確認する。作成した場合は提出後に最終課題での再利用要否を確認し、第7回アプリの利用終了時に承認を得て、アプリ、state 保管用バケットの順に片付ける。
+- 片付けの状況：作業のため state 用 S3 を1件作成した。作業中につき保持する。提出後に最終課題での再利用要否を確認し、第7回アプリの利用終了時に承認を得て、アプリ、state 保管用バケットの順に片付ける。
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
