@@ -74,10 +74,10 @@ REPORT RequestId: ba0406fc-d35e-4bef-8d0c-d8273df2dd64  Duration: 4661.63 ms    
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎を完了。
+- どこまで進んだか：基礎と実装を完了。
 - やったこと：講座指定の Codespaces でフロントエンドをビルドし、AWS CLI の実行先が受講者用アカウントの Student ロール、対象リージョンが us-east-1 であることを確認した。指定 Nova Lite へ短い入力を送り、CLI で応答を確認した。承認を得て state 用 S3 を準備し、構文検証と plan を実行した。保存した plan を適用し、36件の作成完了を確認した。CloudFront は HTTP 200 でサインイン画面を表示し、未認証の質問 API は HTTP 401 を返した。state 用 S3 は公開ブロック4項目、バージョニング、AES256 暗号化、HTTPS 強制を実環境で確認した。
 - 基礎の記録（構成と公開範囲の設計）：CloudFront が非公開 S3 の画面ファイルを HTTPS で配信する。画面の URL にはアクセスできる設計で、API Gateway の質問用 POST は Cognito トークンを要求する。自己サインアップを無効とし、管理者が登録した利用者だけがログインできる構成。API から Lambda（Python、128 MB）を呼び、バージニア北部を起点に Amazon Bedrock の米国内推論プロファイル `us.amazon.nova-lite-v1:0` を利用する。Lambda のログは CloudWatch Logs、Terraform state は画面配信用とは別の非公開 S3 に保存する。
-- AI ツールを使った箇所と、自分で確かめた範囲：AI が教材の取り込み、構成確認、ローカルビルド、Terraform の書式確認、暫定費用の計算と記録を実施。受講者本人が GitHub と AWS にサインインし、state 用 S3 の作成とアプリの適用を承認した。受講者本人が Cognito の初回パスワード設定を行い、チャット画面にログインした。AI が認証済み画面から質問を送信し、回答と対応するログを確認した。
+- AI ツールを使った箇所と、自分で確かめた範囲：AI が教材の取り込み、構成確認、ローカルビルド、Terraform の書式確認、暫定費用の計算と記録を実施。受講者本人が GitHub と AWS にサインインし、state 用 S3 の作成とアプリの適用を承認した。受講者本人が Cognito の初回パスワード設定を行い、チャット画面にログインした。AI が認証済み画面から質問を送信し、回答と対応するログを確認した。実装では AI が変更と両方向の plan を確認し、受講者本人が再適用を承認した。受講者本人は Omnicampus の回答内容と、提出後の AWS 利用予定を最終確認する。
 - 気づき・疑問：state 用 S3 の準備はアプリの apply より前に AWS 側の変更を伴うため、承認を分ける。デプロイ後の確認では、未認証の POST と認証後の質問を別に実行し、回答を返した呼び出しのトークン数と実行時間をログで照合する。
 
 #### 月額試算
@@ -105,10 +105,19 @@ REPORT RequestId: ba0406fc-d35e-4bef-8d0c-d8273df2dd64  Duration: 4661.63 ms    
 
 <!-- 実装まで進んだら書きます。 -->
 
-- 変更したところと理由：
-- plan の差分（最後の行と、変わるリソース）：
-- 変更の前後の結果（同じ質問での違い）：
-- 戻し方と、戻した結果：
+- 変更したところと理由：`simplechat/lambda/index.py` の `inferenceConfig.maxTokens` を512から768に変更。変更前の回答が上限で途中終了したため、同じ質問に対して回答が完結するか検証する。
+- plan の差分（最後の行と、変わるリソース）：`Plan: 0 to add, 1 to change, 0 to destroy.`。 `aws_lambda_function.chat` のコードハッシュの更新を確認した。承認後、`Apply complete! Resources: 0 added, 1 changed, 0 destroyed.` を確認した。
+- 変更の前後の結果（同じ質問での違い）：両方とも新規の会話で「Terraformのplanを、初心者向けに具体例を含めて日本語で400字程度で説明してください。」を送った。変更前は入力26・出力512トークンで `max_tokens` により説明の途中で止まった。変更後は入力26・出力737トークンで `end_turn` となり、S3の差分例と説明が結びまで表示された。Lambda の課金時間は4.991秒から5.775秒になった。各条件1回の比較で、回答の長さや所要時間には試行間のばらつきがある。
+- 変更後（2026年12月14日 00:08:50 JST）のログ：
+
+```text
+Using model: us.amazon.nova-lite-v1:0
+Bedrock response: {"usage": {"inputTokens": 26, "outputTokens": 737, "totalTokens": 763, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}, "stopReason": "end_turn", "metrics": null}
+REPORT RequestId: adc6e9a8-cfca-4b4c-b9e3-35e8cd026f17  Duration: 5430.07 ms    Billed Duration: 5775 ms    Memory Size: 128 MB Max Memory Used: 90 MB  Init Duration: 344.66 ms
+```
+
+- 変更後の月額試算：同じ月200問、無料枠・クレジット・税の控除なし。上記の実測値と基礎の周辺費用を使うと、推論 $0.035688、Lambda 約 $0.002446、合計は **約 $0.068／月**（変更前は約 $0.057／月）。
+- 戻し方と、戻した結果：`maxTokens` を512に戻して再度 `terraform plan` し、Lambda 更新1件、追加・削除0件になることを検証した。戻す場合はその時点の計画を確認して承認後に適用する。検証後に作業コードは768に戻し、AWS に切り戻しの適用はしていない。
 
 ### 発展1 の記録
 
@@ -143,6 +152,6 @@ REPORT RequestId: ba0406fc-d35e-4bef-8d0c-d8273df2dd64  Duration: 4661.63 ms    
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：作業のため、state 用 S3 を1件とアプリの Terraform 管理対象を36件作成した。認証後の動作確認のため保持する。提出後に最終課題での再利用要否を確認し、第7回アプリの利用終了時に承認を得て、アプリ、state 保管用バケットの順に片付ける。
+- 片付けの状況：作業のため、state 用 S3 を1件とアプリの Terraform 管理対象を36件作成した。実装確認後の `terraform state list` は44件で、AWS上に作成した管理対象と参照用データソースを含む。提出後に最終課題での再利用要否を確認し、第7回アプリの利用終了後に削除計画を確認する。承認を得てアプリ、state 保管用バケットの順に片付け、S3・CloudFront・Lambda・API Gateway・Cognito・CloudWatch Logs の残存を点検する。
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
