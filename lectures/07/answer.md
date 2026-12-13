@@ -60,10 +60,12 @@
 - STEP 4 の apply の最後の行：`Apply complete! Resources: 36 added, 0 changed, 0 destroyed.`
 - STEP 4 の `cloudfront_distribution_id`：`EPTLZFR6AS46J`
 - STEP 5 のログイン前の API の結果（`curl` の 1 行目）：`HTTP/2 401`
-- STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
+- STEP 5 の Lambda のログ（該当呼び出し。`Bedrock response` は使用量と終了理由を抜粋）：
 
 ```text
-
+Using model: us.amazon.nova-lite-v1:0
+Bedrock response: {"usage": {"inputTokens": 26, "outputTokens": 512, "totalTokens": 538, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}, "stopReason": "max_tokens", "metrics": null}
+REPORT RequestId: ba0406fc-d35e-4bef-8d0c-d8273df2dd64  Duration: 4661.63 ms    Billed Duration: 4991 ms    Memory Size: 128 MB Max Memory Used: 90 MB  Init Duration: 328.64 ms
 ```
 
 - 気づき・疑問：配布教材を `lec07` に取り込み、`npm ci` と `npm run build` が成功。Terraform 1.17.2 の `fmt -check` と `init -backend=false -lockfile=readonly` も成功。ローカル実行環境では provider の Unix ソケット作成が制限されていたため、講座指定の Codespaces に切り替えた。Codespaces で `validate` が成功し、保存済み plan を確認した。
@@ -72,15 +74,15 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎の初回デプロイと未認証時の確認まで完了。Cognito の初回ログインとアプリ経由の回答・ログ確認を残している。
+- どこまで進んだか：基礎を完了。
 - やったこと：講座指定の Codespaces でフロントエンドをビルドし、AWS CLI の実行先が受講者用アカウントの Student ロール、対象リージョンが us-east-1 であることを確認した。指定 Nova Lite へ短い入力を送り、CLI で応答を確認した。承認を得て state 用 S3 を準備し、構文検証と plan を実行した。保存した plan を適用し、36件の作成完了を確認した。CloudFront は HTTP 200 でサインイン画面を表示し、未認証の質問 API は HTTP 401 を返した。state 用 S3 は公開ブロック4項目、バージョニング、AES256 暗号化、HTTPS 強制を実環境で確認した。
 - 基礎の記録（構成と公開範囲の設計）：CloudFront が非公開 S3 の画面ファイルを HTTPS で配信する。画面の URL にはアクセスできる設計で、API Gateway の質問用 POST は Cognito トークンを要求する。自己サインアップを無効とし、管理者が登録した利用者だけがログインできる構成。API から Lambda（Python、128 MB）を呼び、バージニア北部を起点に Amazon Bedrock の米国内推論プロファイル `us.amazon.nova-lite-v1:0` を利用する。Lambda のログは CloudWatch Logs、Terraform state は画面配信用とは別の非公開 S3 に保存する。
-- AI ツールを使った箇所と、自分で確かめた範囲：AI が教材の取り込み、構成確認、ローカルビルド、Terraform の書式確認、暫定費用の計算と記録を実施。受講者本人が GitHub と AWS にサインインし、state 用 S3 の作成とアプリの適用を承認した。Cognito の初回パスワード設定と画面の確認は適用後に行う。
+- AI ツールを使った箇所と、自分で確かめた範囲：AI が教材の取り込み、構成確認、ローカルビルド、Terraform の書式確認、暫定費用の計算と記録を実施。受講者本人が GitHub と AWS にサインインし、state 用 S3 の作成とアプリの適用を承認した。受講者本人が Cognito の初回パスワード設定を行い、チャット画面にログインした。AI が認証済み画面から質問を送信し、回答と対応するログを確認した。
 - 気づき・疑問：state 用 S3 の準備はアプリの apply より前に AWS 側の変更を伴うため、承認を分ける。デプロイ後の確認では、未認証の POST と認証後の質問を別に実行し、回答を返した呼び出しのトークン数と実行時間をログで照合する。
 
-#### 月額試算（実測前）
+#### 月額試算
 
-利用者1人、月200質問、1質問あたり入力2,000・出力500トークン、Lambda の課金時間2秒を仮定。米ドル、無料枠・クレジット・税を計算に含めず、CloudFront は日本の無料枠超過後最初の従量単価で換算した。運用開始後は Bedrock の `usage` と Lambda の `REPORT` で仮定を更新する。
+利用者1人、月200質問、1質問あたり入力2,000・出力500トークン、Lambda の課金時間2秒を仮定。米ドル、無料枠・クレジット・税を計算に含めず、CloudFront は日本の無料枠超過後最初の従量単価で換算した。下表は利用量を仮定した比較用の試算。
 
 | サービス | 月間想定と単価 | 月額（USD） |
 |---|---|---:|
@@ -92,6 +94,8 @@
 | Amazon CloudWatch Logs | 取込0.001 GB × $0.50/GB ＋ 保存0.001 GB × $0.03/GB月 | 0.000530 |
 | Amazon Cognito | Essentials 想定、1 MAU × $0.015 | 0.015000 |
 | 合計 | 丸め前の値で合算 | **0.078413** |
+
+2026年12月14日 00:02:20 JST に、認証済み画面から Terraform の plan の説明を質問した。Nova Lite の入力26・出力512トークン、Lambda の課金時間4.991秒を観測。同じ利用量でこの1回の実測を当てはめると、Bedrock 月額 $0.024888、Lambda 月額 $0.002120、その他の仮定も含めた合計は **約 $0.057／月**。単発の初回測定のため、会話履歴や質問の長さによって金額は変わる。
 
 招待メールの追加送信、再試行、想定以上のアクセスやログ、Codespaces の費用は利用条件に応じて別途確認する。
 
