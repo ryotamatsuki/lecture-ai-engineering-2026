@@ -30,7 +30,7 @@ uv run --with mlflow==3.18.0 python -m app.gate --name 元に戻した
 
 ## 宿題
 
-- 取り組んだレベル：基礎（完了）
+- 取り組んだレベル：基礎・実装・発展（完了）
 - やったこと：演習のSTEP 3で出典指示を元に戻した後、`AIE_MODEL` だけを変えて3周測定した。段階0は28件合格で、ベースラインから変わった項目は「モデル」だった。
 - 結果：各周とも3件中3件が合格し、終了コードは0。MLflow run ID は `61ae37012c9f40b184b658e232fbec46`。
 - 気づき・疑問：通常時と同じ出典付与率と検索エラー率を再現できた一方、予備モデルの実測は中央値でも最大値でも長かった。対象モデル固有の障害に対する切替候補とし、運用前に応答時間の許容値と切替後の再評価条件を定めたい。APIや検索用埋め込みの共通障害への切替効果は今回の測定範囲外。
@@ -54,3 +54,26 @@ AIE_MODEL=gemini-3.1-flash-lite uv run --with mlflow==3.18.0 python -m app.gate 
 講師提供値の出典は `data/eval/lec08_baseline.json`。標準有料のテキスト単価（100万トークンあたり、入力／出力）は 3.5 Flash-Lite が 0.30／2.50 USD、3.1 Flash-Lite が 0.25／1.50 USD。表の換算額はモデル応答分で、請求実績ではない。実験ではDay8専用の無料枠のキーを使った。[Gemini API公式料金表](https://ai.google.dev/gemini-api/docs/pricing)
 
 予備モデルは3周とも合格率・出典付与率の標準偏差が0だった。ただし、繰り返したのは同じ3問で、異なる質問や混雑時の応答時間、確率的な出力変動を把握するには追加測定が必要。実API実行、MLflow記録の確認、集計はAIが担当した。本人は提出前に、通常 → 指示削除 → 復旧の判定、検索トレースのページ番号、予備モデルの各周の合否を確認する。
+
+### 実装課題
+
+`app/gate.py` の `check_answer` に `cited_pages_retrieved`（出典のページ）を追加した。講義回とページ番号を組にして抽出し、ページの列挙がある場合も、すべての組が同じ回答で取得したページの集合に含まれるときに合格とする。出典が空の場合は不合格とした。既存の出典・検索・検索エラーなし・根拠の回の4ルールを維持した。
+
+- 講座指定の動作確認は、取得済みの第2回 p.52 が `True`、未取得の第2回 p.99 が `False`。複数ページの一部が未取得の場合、出典が空の場合、同じページ番号でも講義回が異なる場合を含め、7つの境界条件をテストに追加した。
+- `uv run pytest -q` は35件合格。実モデルを使った `uv run --with mlflow==3.18.0 python -m app.gate --name ルールを追加` は段階0が35件合格、段階1が新ルールを含め3件中3件合格、終了コード0。MLflow run ID は `5a6161de50b24d3180fb8a041f42e8cf`。出典付与率100%、検索エラー率0%、応答時間の平均／中央値／最大は2.41／2.63／2.84秒。
+- この判定の範囲は講座の出典書式と検索結果のページ番号の一致まで。本文が回答の主張を裏付けているかは、根拠本文との照合を追加して検証する必要がある。ページ範囲や別表記への対応は、正式に受け付ける書式を決めたうえで追加する。
+
+### 発展課題
+
+講座提供の `lectures/08/gate.yml` を `.github/workflows/gate.yml` に配置し、`lec08` 内の変更としてpushした。同じフォーク内の `lec08-gate-test` で、演習と同じ1行の削除だけをコミットし、`lec08` 向けの検証用PRを作成した。失敗を確認してから対象のコミットを `git revert --no-edit HEAD` で取り消し、再pushした。復旧後に枝間のファイル差分が空であることを確認した。
+
+| 条件 | 段階0 | 段階1 | Actions |
+| --- | --- | --- | --- |
+| 出典指示を削除（`5475a3d`） | 35件合格 | 0/3合格。出典・根拠の回・出典ページが全件不合格。検索エラー0件。終了コード1 | [失敗のrun](https://github.com/ryotamatsuki/lecture-ai-engineering-2026/actions/runs/49126288797) |
+| 削除を取り消し（`17c2d8c`） | 35件合格 | 3/3合格。追加ルールも全件合格。検索エラー0件 | [復旧のrun](https://github.com/ryotamatsuki/lecture-ai-engineering-2026/actions/runs/49126407241) |
+
+[検証用PR #8](https://github.com/ryotamatsuki/lecture-ai-engineering-2026/pull/8) は復旧確認後にクローズした。演習・基礎・実装のCodespaces実測は計21回答で、モデル応答は45回、検索ツールは24回だった。検索時には問い合わせのトークン数確認と埋め込みを別途行うため、モデル応答回数はAPI総リクエスト数と異なる。Actionsの評価もDay8の無料枠のキーで実行した。コード変更、コマンド実行、ログ検証はAIが行い、Secretは本人が登録した。提出前に本人が確認する画面は、演習・宿題のこの回答、PR #8の2つのrun、[提出用PR #7](https://github.com/ryotamatsuki/lecture-ai-engineering-2026/pull/7)。
+
+### ガバナンスの考察
+
+本番運用では保護対象ブランチへの直接pushを制限し、PRレビューと段階1の必須ステータスチェックを設定する。講座のテンプレートはSecretが空のとき段階1をスキップするため、必須化する検証ジョブでは段階1が実行されたことまで確認する。基準ブランチの `CODEOWNERS` でワークフロー、`app/gate.py`、`data/eval/`、ゲートのテスト、`CODEOWNERS` 自体を独立した責任者の承認対象とする。実装者・実装AIは作業ブランチとPRへの権限、検証AIは読み取りと検証報告、ルール・Secretの管理者は承認と変更権限を持たせる。[ブランチ保護](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) ・ [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
