@@ -6,6 +6,7 @@ FunctionModel は、決めたとおりに応答する偽モデル。1回目は�
 
 import json
 
+import pytest
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
 
@@ -33,6 +34,20 @@ def test_citation_rule():
     checks = gate.check_answer("元の重みは固定します。", searched, [], 2, pages)
     assert not checks["citation"] and not checks["expected_lecture"]
     assert not gate.check_answer("（第3回・PDF p.12）", searched, [], 2, pages)["expected_lecture"]
+
+
+@pytest.mark.parametrize(("answer", "retrieved", "expected"), [
+    ("（第2回・PDF p.52）", {(2, 52)}, True),
+    ("（第2回・PDF p.99）", {(2, 52)}, False),
+    ("（第2回・PDF p.51, p.52、p.54）", {(2, 51), (2, 52), (2, 54)}, True),
+    ("（第2回・PDF p.51, p.52）", {(2, 51)}, False),
+    ("元の重みは固定します。", {(2, 52)}, False),
+    ("（第2回・PDF p.52、第3回・PDF p.12）", {(2, 52), (3, 12)}, True),
+    ("（第2回・PDF p.52、第3回・PDF p.12）", {(2, 52), (2, 12)}, False),
+])
+def test_cited_pages_must_all_be_retrieved(answer, retrieved, expected):
+    checks = gate.check_answer(answer, ["search_materials"], [], 2, retrieved)
+    assert checks["cited_pages_retrieved"] is expected
 
 
 def test_case_passes_with_citation(monkeypatch):
